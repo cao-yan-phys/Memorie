@@ -120,6 +120,49 @@ def _h31_0pn_from_h22(
     return h31, np.gradient(h31, t, edge_order=2)
 
 
+def _plot(data, png_path, duration: float | None = None) -> None:
+    import matplotlib.pyplot as plt
+
+    plt.rcParams["axes.formatter.use_mathtext"] = True
+    fig, axes = plt.subplots(5, 2, figsize=(11, 12.5), sharex=True, constrained_layout=True)
+    flat = axes.ravel()
+    time = data["time_M"]
+    indices = _plot_indices(time, duration)
+    cutoff = time[indices[-1]] if len(indices) < len(time) else None
+    for ax, mode, label in zip(flat[:3], ("h20", "h30", "h40"), (
+        r"Re $\Delta h^{\rm D}_{2,0}/(\nu M/R)$",
+        r"Im $\Delta h^{\rm S}_{3,0}/(\nu M/R)$",
+        r"Re $\Delta h^{\rm D}_{4,0}/(\nu M/R)$",
+    ), strict=True):
+        ax.plot(time[indices], data[f"{mode}_numeric"][indices], color="black", linewidth=1.4,
+                label="SEOBNRv5EHM + 0PN (3,1)")
+        ax.plot(time[indices], data[f"{mode}_0pn"][indices], color="red", linestyle="--",
+                linewidth=1.3, label="effective 0PN")
+        ax.set_ylabel(label)
+    for ax, (l, m) in zip(flat[3:], CM_TARGETS, strict=True):
+        for kind, color, style, width, label in (
+            ("full", "black", "-", 1.4, "SEOBNRv5EHM + 0PN (3,1)"),
+            ("truncated", "tab:blue", "-.", 1.3, "SEOBNRv5EHM (truncated) + 0PN (3,1)"),
+            ("0pn", "red", "--", 1.3, "effective 0PN"),
+        ):
+            envelope_time = data[f"cm_{l}_{m}_{kind}_time_M"]
+            end = None if cutoff is None else np.searchsorted(envelope_time, cutoff, side="left")
+            ax.plot(envelope_time[:end], data[f"cm_{l}_{m}_{kind}_envelope"][:end],
+                    color=color, linestyle=style, linewidth=width, label=label)
+        ax.set_ylabel(rf"$|\Delta h^{{\rm CM}}_{{{l},{m}}}|_{{\rm envelope}}/(\nu M/R)$")
+    for ax in flat:
+        ax.grid(True, alpha=0.25)
+    for ax in flat[-2:]:
+        ax.set_xlabel(r"$(t-t_0)/M$")
+    for index in (0, 3):
+        flat[index].legend(loc="best", frameon=False)
+    fig.savefig(png_path, dpi=180)
+    plt.close(fig)
+
+
+CM_TARGETS = [(3, 1), (3, 3), (5, 1), (5, 3), (5, 5), (7, 1), (7, 3)]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--q", type=float, default=2.0)
@@ -130,7 +173,13 @@ def main() -> int:
     parser.add_argument("--output-dir", default=str(ROOT / "examples" / "output"))
     parser.add_argument("--plot-duration", type=float, default=1_250_000.0)
     parser.add_argument("--no-plot", action="store_true")
+    parser.add_argument("--plot-from-cache", action="store_true")
     args = parser.parse_args()
+    if args.plot_from_cache:
+        path = Path(args.output_dir) / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}"
+        with np.load(path.with_name(f"{path.name}_plot_data.npz")) as data:
+            _plot(data, path.with_name(f"{path.name}.png"), duration=args.plot_duration)
+        return 0
 
     try:
         from pyseobnr.generate_waveform import generate_modes_opt
@@ -155,7 +204,7 @@ def main() -> int:
     oscillatory_modes = complete_nonprecessing_modes(pyseobnr_positive_modes)
     oscillatory_hdot = differentiate_modes(t, oscillatory_modes)
 
-    cm_targets = [(3, 1), (3, 3), (5, 1), (5, 3), (5, 5), (7, 1), (7, 3)]
+    cm_targets = CM_TARGETS
     targets = [(2, 0), (3, 0), (4, 0), *cm_targets]
     primary = compute_memory_modes(t, oscillatory_modes, targets, lmax=args.lmax, hdot=oscillatory_hdot)
 
@@ -285,10 +334,6 @@ def main() -> int:
     print(f"Saved comparison table: {csv_path}")
 
     if not args.no_plot:
-        import matplotlib.pyplot as plt
-
-        plt.rcParams["axes.formatter.use_mathtext"] = True
-
         x_0pn = _x_0pn_series(t, x_eff, args.q)
         phase_0pn = phase0 + cumulative_integral(t, x_0pn**1.5)
         indices = _plot_indices(t, args.plot_duration)
@@ -313,29 +358,6 @@ def main() -> int:
             np.angle(oscillatory_modes[(2, 2)][indices])
         )
 
-        plot_specs = [
-            (
-                r"Re $\Delta h^{\rm D}_{2,0}/(\nu M/R)$",
-                t_plot,
-                np.real(h20[indices] - h20[0]) / nu,
-                t_plot,
-                np.real(h20_0pn - h20_0pn[0]) / nu,
-            ),
-            (
-                r"Im $\Delta h^{\rm S}_{3,0}/(\nu M/R)$",
-                t_plot,
-                np.imag(primary[(3, 0)]["h_spin"][indices] - primary[(3, 0)]["h_spin"][0]) / nu,
-                t_plot,
-                np.imag(h30_0pn - h30_0pn[0]) / nu,
-            ),
-            (
-                r"Re $\Delta h^{\rm D}_{4,0}/(\nu M/R)$",
-                t_plot,
-                np.real(h40[indices] - h40[0]) / nu,
-                t_plot,
-                np.real(h40_0pn - h40_0pn[0]) / nu,
-            ),
-        ]
         plot_data: dict[str, np.ndarray] = {
             "q": np.asarray([args.q]),
             "omega_start": np.asarray([args.omega_start]),
@@ -376,17 +398,6 @@ def main() -> int:
                 effective_0pn,
                 target[1],
             )
-            plot_specs.append(
-                (
-                    rf"$|\Delta h^{{\rm CM}}_{{{target[0]},{target[1]}}}|_{{\rm envelope}}/(\nu M/R)$",
-                    supplemented_t,
-                    supplemented_envelope,
-                    truncated_t,
-                    truncated_envelope,
-                    effective_t,
-                    effective_envelope,
-                )
-            )
             key = f"cm_{target[0]}_{target[1]}"
             plot_data[f"{key}_full_time_M"] = supplemented_t
             plot_data[f"{key}_full_envelope"] = supplemented_envelope
@@ -398,56 +409,8 @@ def main() -> int:
         plot_data_path = output_dir / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}_plot_data.npz"
         np.savez_compressed(plot_data_path, **plot_data)
 
-        fig, axes = plt.subplots(5, 2, figsize=(11, 12.5), sharex=True, constrained_layout=True)
-        flat_axes = axes.ravel()
-        plot_pairs = zip(flat_axes, plot_specs, strict=False)
-        for (
-            ax,
-            spec,
-        ) in plot_pairs:
-            label, numeric_t, numeric, *remaining = spec
-            if len(remaining) == 2:
-                supplemented_t = supplemented = None
-                effective_t, effective_0pn = remaining
-            else:
-                supplemented_t, supplemented, effective_t, effective_0pn = remaining
-            ax.plot(
-                numeric_t,
-                numeric,
-                color="black",
-                linewidth=1.4,
-                label="SEOBNRv5EHM + 0PN (3,1)",
-            )
-            if supplemented is not None:
-                ax.plot(
-                    supplemented_t,
-                    supplemented,
-                    color="tab:blue",
-                    linestyle="-.",
-                    linewidth=1.3,
-                    label="SEOBNRv5EHM (truncated) + 0PN (3,1)",
-                )
-            ax.plot(
-                effective_t,
-                effective_0pn,
-                color="red",
-                linestyle="--",
-                linewidth=1.3,
-                label="effective 0PN",
-            )
-            ax.set_ylabel(label)
-            ax.grid(True, alpha=0.25)
-        for ax in flat_axes[len(plot_specs) :]:
-            ax.set_visible(False)
-        for ax in flat_axes[-2:]:
-            if ax.get_visible():
-                ax.set_xlabel(r"$(t-t_0)/M$")
-        flat_axes[0].legend(loc="best", frameon=False)
-        flat_axes[3].legend(loc="best", frameon=False)
-        fig.suptitle(f"SEOBNRv5EHM memory-mode waveform check, q={args.q:g}")
         png_path = output_dir / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}.png"
-        fig.savefig(png_path, dpi=180)
-        plt.close(fig)
+        _plot(plot_data, png_path)
         print(f"Saved comparison plot: {png_path}")
         print(f"Saved plot data: {plot_data_path}")
     return 0

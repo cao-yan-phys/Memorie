@@ -77,6 +77,140 @@ def _endpoint_matched_quadrupolar_h30_model(
     return model
 
 
+def _plot(data, png_path) -> None:
+    elapsed, delta_h20, h20_reference, delta_h30, h30_reference = (
+        data[key] for key in ("elapsed_M", "h20", "h20_reference", "h30", "h30_reference")
+    )
+    import matplotlib
+
+    matplotlib.use("Agg")
+    matplotlib.rcParams["axes.formatter.use_mathtext"] = True
+    import matplotlib.pyplot as plt
+    from mpl_toolkits.axes_grid1.inset_locator import mark_inset
+
+    plot_slice = slice(1, None)
+    superrad_label = r"$\mathtt{SuperRad}$"
+    reference_label = "quadrupolar model"
+    fig, axes = plt.subplots(2, 1, figsize=(8.4, 6.5), sharex=True, constrained_layout=True)
+    axes[0].plot(
+        elapsed[plot_slice],
+        delta_h20[plot_slice],
+        color="black",
+        linewidth=1.5,
+        label=superrad_label,
+    )
+    axes[0].plot(
+        elapsed[plot_slice],
+        h20_reference[plot_slice],
+        color="red",
+        linestyle="--",
+        linewidth=1.4,
+        label=reference_label,
+    )
+    axes[0].set_ylabel(r"$\mathrm{Re}\,\Delta h^{\mathrm{D}}_{2,0}/(M/R)$")
+    axes[0].grid(alpha=0.22, linewidth=0.6)
+    axes[0].legend(loc="upper left", frameon=False)
+
+    axes[1].plot(
+        elapsed[plot_slice],
+        delta_h30[plot_slice],
+        color="black",
+        linewidth=1.5,
+        label=superrad_label,
+    )
+    axes[1].plot(
+        elapsed[plot_slice],
+        h30_reference[plot_slice],
+        color="red",
+        linestyle="--",
+        linewidth=1.4,
+        label=reference_label,
+    )
+    axes[1].set_xlabel(r"$(t-t_0)/M$")
+    axes[1].set_ylabel(r"$\mathrm{Im}\,\Delta h^{\mathrm{S}}_{3,0}/(M/R)$")
+    axes[1].grid(alpha=0.22, linewidth=0.6)
+    axes[1].legend(loc="center", bbox_to_anchor=(0.40, 0.78), frameon=False)
+
+    saturation_elapsed = data["saturation_elapsed_M"][0]
+    inset_half_width = data["inset_half_width_M"][0]
+    inset_mask = np.abs(elapsed - saturation_elapsed) <= inset_half_width
+    if np.count_nonzero(inset_mask) < 2:
+        raise RuntimeError("the time grid does not resolve the saturation transition")
+
+    def add_transition_inset(
+        axis: object,
+        numerical: np.ndarray,
+        reference: np.ndarray | None,
+        bounds: list[float],
+        corners: tuple[int, int],
+        zero_floor: bool = False,
+    ) -> None:
+        inset = axis.inset_axes(bounds)
+        inset.plot(
+            elapsed[inset_mask],
+            numerical[inset_mask],
+            color="black",
+            linewidth=1.2,
+        )
+        if reference is not None:
+            inset.plot(
+                elapsed[inset_mask],
+                reference[inset_mask],
+                color="red",
+                linestyle="--",
+                linewidth=1.1,
+            )
+        inset.set_xlim(
+            saturation_elapsed - inset_half_width,
+            saturation_elapsed + inset_half_width,
+        )
+        series = [numerical[inset_mask]]
+        if reference is not None:
+            series.append(reference[inset_mask])
+        values = np.concatenate(series)
+        values = values[np.isfinite(values)]
+        span = float(np.max(values) - np.min(values))
+        if zero_floor:
+            inset.set_ylim(0.0, 1.03 * float(np.max(values)))
+        else:
+            padding = 0.12 * span if span > 0.0 else max(abs(float(values[0])) * 0.1, 1e-16)
+            inset.set_ylim(float(np.min(values)) - padding, float(np.max(values)) + padding)
+        inset.tick_params(labelsize=7)
+        inset.grid(alpha=0.22, linewidth=0.5)
+        mark_inset(
+            axis,
+            inset,
+            loc1=corners[0],
+            loc2=corners[1],
+            fc="none",
+            ec="0.35",
+            linewidth=0.75,
+        )
+
+    add_transition_inset(
+        axes[0],
+        delta_h20,
+        h20_reference,
+        [0.57, 0.12, 0.38, 0.30],
+        (2, 3),
+    )
+    add_transition_inset(
+        axes[1],
+        delta_h30,
+        h30_reference,
+        [0.57, 0.56, 0.38, 0.35],
+        (2, 3),
+        zero_floor=True,
+    )
+    fig.suptitle(
+        rf"vector $|1011\rangle$, $\alpha={data['alpha'][0]:g}$, "
+        rf"$\chi_{{\rm BH}}(t_0)={data['black_hole_spin'][0]:g}$, "
+        rf"$\beta(t_0)=M_{{\rm c}}(t_0)/M={_latex_number(data['beta0'][0])}$"
+    )
+    fig.savefig(png_path, dpi=220)
+    plt.close(fig)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--black-hole-mass-msun", type=float, default=20.8)
@@ -88,7 +222,20 @@ def main() -> int:
     parser.add_argument("--lmax", type=int, default=10)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "examples" / "output")
     parser.add_argument("--no-plot", action="store_true")
+    parser.add_argument("--plot-from-cache", action="store_true")
     args = parser.parse_args()
+
+    stem = (
+        "superrad_vector_1011_h20_h30"
+        f"_alpha{_token(args.alpha)}_chi{_token(args.black_hole_spin)}"
+    )
+    csv_path = args.output_dir / f"{stem}.csv"
+    png_path = args.output_dir / f"{stem}.png"
+    plot_data_path = args.output_dir / f"{stem}_plot_data.npz"
+    if args.plot_from_cache:
+        with np.load(plot_data_path) as data:
+            _plot(data, png_path)
+        return 0
 
     config = SuperRadConfig(
         black_hole_mass_msun=args.black_hole_mass_msun,
@@ -116,13 +263,6 @@ def main() -> int:
     beta0 = float(result["cloud_mass_msun"][0]) / float(args.black_hole_mass_msun)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    stem = (
-        "superrad_vector_1011_h20_h30"
-        f"_alpha{_token(args.alpha)}_chi{_token(args.black_hole_spin)}"
-    )
-    csv_path = args.output_dir / f"{stem}.csv"
-    png_path = args.output_dir / f"{stem}.png"
-    plot_data_path = args.output_dir / f"{stem}_plot_data.npz"
     with csv_path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(
@@ -144,10 +284,9 @@ def main() -> int:
                 strict=True,
             )
         )
-    np.savez_compressed(
-        plot_data_path,
+    plot_data = dict(
         elapsed_M=elapsed,
-        h20= np.real(delta_h20),
+        h20=np.real(delta_h20),
         h20_reference=h20_reference,
         h30=np.imag(delta_h30),
         h30_reference=h30_reference,
@@ -158,135 +297,9 @@ def main() -> int:
         beta0=np.asarray([beta0]),
     )
 
+    np.savez_compressed(plot_data_path, **plot_data)
     if not args.no_plot:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        matplotlib.rcParams["axes.formatter.use_mathtext"] = True
-        import matplotlib.pyplot as plt
-        from mpl_toolkits.axes_grid1.inset_locator import mark_inset
-
-        plot_slice = slice(1, None)
-        superrad_label = r"$\mathtt{SuperRad}$"
-        reference_label = "quadrupolar model"
-        fig, axes = plt.subplots(2, 1, figsize=(8.4, 6.5), sharex=True, constrained_layout=True)
-        axes[0].plot(
-            elapsed[plot_slice],
-            np.real(delta_h20[plot_slice]),
-            color="black",
-            linewidth=1.5,
-            label=superrad_label,
-        )
-        axes[0].plot(
-            elapsed[plot_slice],
-            h20_reference[plot_slice],
-            color="red",
-            linestyle="--",
-            linewidth=1.4,
-            label=reference_label,
-        )
-        axes[0].set_ylabel(r"$\mathrm{Re}\,\Delta h^{\mathrm{D}}_{2,0}/(M/R)$")
-        axes[0].grid(alpha=0.22, linewidth=0.6)
-        axes[0].legend(loc="upper left", frameon=False)
-
-        axes[1].plot(
-            elapsed[plot_slice],
-            np.imag(delta_h30[plot_slice]),
-            color="black",
-            linewidth=1.5,
-            label=superrad_label,
-        )
-        axes[1].plot(
-            elapsed[plot_slice],
-            h30_reference[plot_slice],
-            color="red",
-            linestyle="--",
-            linewidth=1.4,
-            label=reference_label,
-        )
-        axes[1].set_xlabel(r"$(t-t_0)/M$")
-        axes[1].set_ylabel(r"$\mathrm{Im}\,\Delta h^{\mathrm{S}}_{3,0}/(M/R)$")
-        axes[1].grid(alpha=0.22, linewidth=0.6)
-        axes[1].legend(loc="center", bbox_to_anchor=(0.40, 0.78), frameon=False)
-
-        saturation_elapsed = elapsed[saturation_index]
-        inset_half_width = 8.0 * efold_time
-        inset_mask = np.abs(elapsed - saturation_elapsed) <= inset_half_width
-        if np.count_nonzero(inset_mask) < 2:
-            raise RuntimeError("the time grid does not resolve the saturation transition")
-
-        def add_transition_inset(
-            axis: object,
-            numerical: np.ndarray,
-            reference: np.ndarray | None,
-            bounds: list[float],
-            corners: tuple[int, int],
-            zero_floor: bool = False,
-        ) -> None:
-            inset = axis.inset_axes(bounds)
-            inset.plot(
-                elapsed[inset_mask],
-                numerical[inset_mask],
-                color="black",
-                linewidth=1.2,
-            )
-            if reference is not None:
-                inset.plot(
-                    elapsed[inset_mask],
-                    reference[inset_mask],
-                    color="red",
-                    linestyle="--",
-                    linewidth=1.1,
-                )
-            inset.set_xlim(
-                saturation_elapsed - inset_half_width,
-                saturation_elapsed + inset_half_width,
-            )
-            series = [numerical[inset_mask]]
-            if reference is not None:
-                series.append(reference[inset_mask])
-            values = np.concatenate(series)
-            values = values[np.isfinite(values)]
-            span = float(np.max(values) - np.min(values))
-            if zero_floor:
-                inset.set_ylim(0.0, 1.03 * float(np.max(values)))
-            else:
-                padding = 0.12 * span if span > 0.0 else max(abs(float(values[0])) * 0.1, 1e-16)
-                inset.set_ylim(float(np.min(values)) - padding, float(np.max(values)) + padding)
-            inset.tick_params(labelsize=7)
-            inset.grid(alpha=0.22, linewidth=0.5)
-            mark_inset(
-                axis,
-                inset,
-                loc1=corners[0],
-                loc2=corners[1],
-                fc="none",
-                ec="0.35",
-                linewidth=0.75,
-            )
-
-        add_transition_inset(
-            axes[0],
-            np.real(delta_h20),
-            h20_reference,
-            [0.57, 0.12, 0.38, 0.30],
-            (2, 3),
-        )
-        add_transition_inset(
-            axes[1],
-            np.imag(delta_h30),
-            h30_reference,
-            [0.57, 0.56, 0.38, 0.35],
-            (2, 3),
-            zero_floor=True,
-        )
-        fig.suptitle(
-            rf"Vector $|1011\rangle$, $\alpha={args.alpha:g}$, "
-            rf"$\chi_{{\rm BH}}(t_0)={args.black_hole_spin:g}$, "
-            rf"$\beta(t_0)=M_{{\rm c}}(t_0)/M={_latex_number(beta0)}$"
-        )
-        fig.savefig(png_path, dpi=220)
-        plt.close(fig)
+        _plot(plot_data, png_path)
 
     print(f"model={result['model']} {result['superrad_version']}")
     print(f"waveform_class={result['waveform_class']}")

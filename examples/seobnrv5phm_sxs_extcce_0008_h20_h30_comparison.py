@@ -549,11 +549,8 @@ def _plot(
     axes[1].legend(loc="best", frameon=False)
     axes[2].legend(loc="best", frameon=False)
     axes[2].set_xlabel(r"$(t-t_0)/M$")
-    figure.suptitle(
-        r"$\mathtt{SEOBNRv5PHM}$ vs $\mathtt{SXS\!:\!BBH\_ExtCCE\!:\!0008}$, $q=1$",
-        y=0.99,
-    )
-    figure.tight_layout(rect=(0.0, 0.0, 1.0, 0.97))
+    axes[0].set_title(r"$q=1$")
+    figure.tight_layout()
     figure.savefig(path, dpi=180)
     plt.close(figure)
 

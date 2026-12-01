@@ -186,6 +186,35 @@ def _format_complex(value: complex) -> str:
     return f"{value.real:+.6e}{value.imag:+.6e}j"
 
 
+def _plot_memory_comparison(path, cce_time, eob_time, cce, eob, approximant, q, x0, x_eff,
+                            limits=None):
+    import matplotlib.pyplot as plt
+
+    cce = tuple(_positive_for_log(values) for values in cce)
+    eob = tuple(_positive_for_log(values) for values in eob)
+    if limits is None:
+        limits = (_positive_log_limits(cce[0], eob[0]),
+                  _positive_log_limits(cce[1], eob[1], upper_series=eob[1]))
+    fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True, constrained_layout=True)
+    for ax, left, right, lim, mode, kind, part in zip(
+        axes, cce, eob, limits, ("2,0", "3,0"), ("D", "S"), ("Re", "Im"), strict=True,
+    ):
+        ax.plot(cce_time, left, color="black", linewidth=1.4,
+                label=r"$\mathtt{NRHybSur3dq8\_CCE}$ $h_{l,m}$")
+        ax.plot(eob_time, right, color="red", linestyle="--", linewidth=1.3,
+                label=rf"$\mathtt{{{approximant}}}$ $h^{{\mathrm{{{kind}}}}}_{{{mode}}}$")
+        ax.set_yscale("log")
+        ax.set_ylim(*lim)
+        ax.set_ylabel(rf"$\mathrm{{{part}}}\,\Delta h_{{{mode}}}/(\nu M/R)$")
+        ax.grid(True, which="both", alpha=0.25)
+        ax.legend(loc="best", frameon=False)
+    axes[1].set_xlabel(r"$(t-t_0)/M$")
+    axes[1].ticklabel_format(axis="x", useMathText=True)
+    fig.suptitle(rf"$q={q:g}$, $x_0={x0:.6g}$, $x_{{\rm eff}}={x_eff:.6g}$")
+    fig.savefig(path, dpi=180)
+    plt.close(fig)
+
+
 def _plot_linear_h20_comparison(
     cce_time: np.ndarray,
     cce_h20: np.ndarray,
@@ -1049,15 +1078,6 @@ def main() -> int:
         args.max_plot_points,
     )
 
-    import matplotlib.pyplot as plt
-
-    cce_label = r"$\mathtt{NRHybSur3dq8\_CCE}$ $h_{l,m}$"
-    pyseobnr_label_hD20 = (
-        rf"$\mathtt{{{args.pyseobnr_approximant}}}$ $h^{{\mathrm{{D}}}}_{{2,0}}$"
-    )
-    pyseobnr_label_hS30 = (
-        rf"$\mathtt{{{args.pyseobnr_approximant}}}$ $h^{{\mathrm{{S}}}}_{{3,0}}$"
-    )
     y20_cce = _positive_for_log(np.real(dh20_cce_norm))
     y20_pyseobnr = _positive_for_log(np.real(dh20_pyseobnr_norm))
     y30_cce = _positive_for_log(np.imag(dh30_cce_norm))
@@ -1075,55 +1095,12 @@ def main() -> int:
         y30_pyseobnr_plot = np.append(y30_pyseobnr_plot, y30_pyseobnr[-1])
         h20_pyseobnr_plot = np.append(h20_pyseobnr_plot, h20_pyseobnr_plot[-1])
 
-    fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True, constrained_layout=True)
-    axes[0].plot(
-        rel_cce[cce_plot_idx],
-        y20_cce[cce_plot_idx],
-        color="black",
-        linewidth=1.4,
-        label=cce_label,
+    _plot_memory_comparison(
+        png_path, rel_cce[cce_plot_idx], pyseobnr_plot_t,
+        (y20_cce[cce_plot_idx], y30_cce[cce_plot_idx]),
+        (y20_pyseobnr_plot, y30_pyseobnr_plot),
+        args.pyseobnr_approximant, args.q, x0, x_eff, limits=(y20_lim, y30_lim),
     )
-    axes[0].plot(
-        pyseobnr_plot_t,
-        y20_pyseobnr_plot,
-        color="red",
-        linestyle="--",
-        linewidth=1.3,
-        label=pyseobnr_label_hD20,
-    )
-    axes[0].set_yscale("log")
-    axes[0].set_ylim(*y20_lim)
-    axes[0].set_ylabel(r"$\mathrm{Re}\,\Delta h_{2,0}/(\nu M/R)$")
-    axes[0].grid(True, which="both", alpha=0.25)
-    axes[0].legend(loc="best", frameon=False)
-
-    axes[1].plot(
-        rel_cce[cce_plot_idx],
-        y30_cce[cce_plot_idx],
-        color="black",
-        linewidth=1.4,
-        label=cce_label,
-    )
-    axes[1].plot(
-        pyseobnr_plot_t,
-        y30_pyseobnr_plot,
-        color="red",
-        linestyle="--",
-        linewidth=1.3,
-        label=pyseobnr_label_hS30,
-    )
-    axes[1].set_yscale("log")
-    axes[1].set_ylim(*y30_lim)
-    axes[1].set_ylabel(r"$\mathrm{Im}\,\Delta h_{3,0}/(\nu M/R)$")
-    axes[1].set_xlabel(r"$(t-t_0)/M$")
-    axes[1].grid(True, which="both", alpha=0.25)
-    fig.suptitle(
-        rf"$\mathtt{{{args.pyseobnr_approximant}}}$ vs $\mathtt{{NRHybSur3dq8\_CCE}}$, "
-        rf"$q={args.q:g}$, $x_0={x0:.6g}$, "
-        rf"$x_{{\rm eff}}={x_eff:.6g}$"
-    )
-    fig.savefig(png_path, dpi=180)
-    plt.close(fig)
     _plot_linear_h20_comparison(
         rel_cce[cce_plot_idx],
         dh20_cce_norm[cce_plot_idx],

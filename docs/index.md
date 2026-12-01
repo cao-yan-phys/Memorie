@@ -14,6 +14,8 @@ The examples below also use:
 - [`NRHybSur3dq8_CCE` through `gwsurrogate`](https://github.com/sxs-collaboration/gwsurrogate)
 - [`TEOBResumS`](https://bitbucket.org/teobresums/teobresums)
 - [`FastEMRIWaveforms`](https://github.com/BlackHolePerturbationToolkit/FastEMRIWaveforms)
+- [`1PAT1` and `0PASchwarz` through `WaSABI`](https://github.com/BlackHolePerturbationToolkit/WaSABI)
+- [`BHPTNRSur1dq1e4` through `BHPTNRSurrogate`](https://github.com/BlackHolePerturbationToolkit/BHPTNRSurrogate)
 - [`SuperRad`](https://www.bitbucket.org/weast/superrad)
 - [`qnm`](https://github.com/duetosymmetry/qnm)
 - [`scri`](https://github.com/moble/scri)
@@ -37,41 +39,45 @@ hS20 = memory[(2, 0)]["h_spin"]
 hCM20 = memory[(2, 0)]["h_cm"]
 ```
 
-With the default `include_cm=True`, the result contains $h^{\mathrm{D}}_{l,m}$, $h^{\mathrm{S}}_{l,m}$, and $h^{\mathrm{CM}}_{l,m}$ for every requested $(l,m)$.
+With the default `include_cm=True`, the result contains $h^{\mathrm{D}}_{l,m}$, $h^{\mathrm{S}}_{l,m}$, and $h^{\mathrm{CM}}_{l,m}$ for every requested $(l,m)$ mode.
 
 The calculation uses the supplied strain modes in their given Bondi frame. If a waveform model returns only positive-$m$ modes and the source is known to be reflection symmetric across the $\Theta=\pi/2$ plane, the missing partners may first be constructed with `complete_nonprecessing_modes`, which applies $h_{l,-m}=(-1)^l h_{l,m}^{*}$.
 
 Besides the nonlinear null GW memory, Memorie can also compute the energy, linear-momentum, angular-momentum, and helicity fluxes from the supplied strain modes, together with their cumulative integrals. These are implemented in `compute_poincare_fluxes` and `compute_helicity_flux`.
 
-Additionally, `particle_displacement_memory.py` evaluates the displacement memory modes $\Delta h_{l,m}$ from initial and final particle states of a scattering process.
+Additionally, `particle_displacement_memory.py` evaluates the displacement memory offset $\Delta h_{l,m}$ from initial and final particle states of a scattering process.
 
-## `SEOBNRv5EHM` Example
+## Examples
+
+We write $\Delta h_{l,m}(t)=h_{l,m}(t)-h_{l,m}(t_0)$. The superscripts $\mathrm{D}$, $\mathrm{S}$, and $\mathrm{CM}$ denote the nonlinear null contributions to the strain associated with displacement, spin, and center-of-mass memory, respectively.
+
+### `SEOBNRv5EHM` Example
 
 ```bash
 python examples/seobnrv5ehm_circular_memory_demo.py
 ```
 
-The example uses `SEOBNRv5EHM` to generate the oscillatory modes of a nonprecessing, nonspinning, quasicircular compact binary. It computes $h^{\mathrm{D}}_{2,0}$, $h^{\mathrm{S}}_{3,0}$, $h^{\mathrm{D}}_{4,0}$, and the $h^{\mathrm{CM}}_{l,m}$ modes shown in the figure. An effective 0PN parameter $x_{\mathrm{eff}}$ is inferred from the initial value of $\dot h^{\mathrm{D}}_{2,0}$ and used in the 0PN comparisons.
+The example reconstructs $h^{\mathrm{D}}_{2,0}$, $h^{\mathrm{S}}_{3,0}$, $h^{\mathrm{D}}_{4,0}$, and $h^{\mathrm{CM}}_{l,m}$ for a nonprecessing, nonspinning, quasicircular compact binary based on the `SEOBNRv5EHM` oscillatory modes. The effective 0PN extrapolations use the PN parameter $x_{\mathrm{eff}}$ inferred from the initial value of $\dot h^{\mathrm D}_{2,0}$.
 
-The default initial PN parameter is $x_0=0.015$, implemented as `omega_start = 0.015**1.5`. Before calculating CM memory, the example sets $h^{\mathrm{D}}_{2,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{2,0}(x_{\mathrm{eff}})$ and $h^{\mathrm{D}}_{4,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(x_{\mathrm{eff}})$, with $h^{\mathrm{D},\mathrm{0PN}}_{2,0}(0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(0)=0$. The $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{D}}_{4,0}$ panels show the real part of $h^{\mathrm{D}}_{l,m}(t)-h^{\mathrm{D}}_{l,m}(t_0)$, the $h^{\mathrm{S}}_{3,0}$ panel shows the imaginary part, and the CM memory panels show $|h^{\mathrm{CM}}_{l,m}(t)-h^{\mathrm{CM}}_{l,m}(t_0)|_{\mathrm{envelope}}$. The chosen binary mass ratio is $q=2$.
+The default initial PN parameter is $x_0=0.015$, implemented as `omega_start = 0.015**1.5`. Before calculating the CM memory modes, the example sets $h^{\mathrm{D}}_{2,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{2,0}(x_{\mathrm{eff}})$ and $h^{\mathrm{D}}_{4,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(x_{\mathrm{eff}})$, with $h^{\mathrm{D},\mathrm{0PN}}_{2,0}(0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(0)=0$. The chosen binary mass ratio is $q=2$.
 
-Warning: `SEOBNRv5EHM` does not provide the $(3,1)$ mode, so this example adds the 0PN expression for that mode. The truncated calculation uses only the radiative modes retained in the 0PN derivation.
+Warning: `SEOBNRv5EHM` does not provide the $h_{3,1}$ mode, so this example adds the 0PN expression for that mode. The truncated calculation uses only the radiative modes retained in the 0PN derivation.
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png?v=fbd223c76d52"  width="85%"></p>
+<p align="center"><img src="examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png" width="85%"></p>
 
 The following figure compares effective 0PN and PN extrapolations; the latter uses the 3.5PN formula for $h^{\mathrm{D}}_{2,0}(x)$ and the 3PN formula for $\dot{x}$.
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712_h20_effective_prehistory.png" width="85%"></p>
 
-## `SEOBNRv5EHM` and `NRHybSur3dq8_CCE` Comparison
+### `SEOBNRv5EHM` and `NRHybSur3dq8_CCE` Comparison
 
 ```bash
 python examples/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_comparison.py
 ```
 
-This example matches the initial orbital frequency of the `SEOBNRv5EHM` waveform to that inferred from the phase of the `NRHybSur3dq8_CCE` $(2,2)$ mode at orbital frequency $M\Omega=0.015^{3/2}$, and compares the changes since $t_0$ in the supplied `NRHybSur3dq8_CCE` $(2,0)$ and $(3,0)$ modes with the corresponding null memory modes reconstructed from the `SEOBNRv5EHM` oscillatory modes. The additional $(2,0)$-mode plot also includes the null memory mode reconstructed from the `NRHybSur3dq8_CCE` oscillatory modes.
+This example matches the initial orbital frequency of the `SEOBNRv5EHM` waveform to that inferred from the phase of the `NRHybSur3dq8_CCE` $h_{2,2}$ mode at orbital frequency $M\Omega=0.015^{3/2}$, and compares the changes since $t_0$ in the supplied `NRHybSur3dq8_CCE` $h_{2,0}$ and $h_{3,0}$ modes with the corresponding null memory modes reconstructed from the `SEOBNRv5EHM` oscillatory modes. The additional $h_{2,0}$ plot also includes the null memory mode reconstructed from the `NRHybSur3dq8_CCE` oscillatory modes.
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_q2_x0.015.png?v=d200c1e26515"  width="85%"></p>
+<p align="center"><img src="examples/output/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_q2_x0.015.png" width="85%"></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_q2_x0.015_h20_linear.png" width="85%"></p>
 
@@ -83,68 +89,94 @@ The following figure shows the cumulative integrals, starting at $t_0$, of the P
 
 Here $M_{\mathrm{f}}$ is returned by `NRSur3dq8Remnant` and $\mathbf{v}_{\mathrm{f}}$ by `NRSur3dq8BMSRemnant`, with $\gamma_{\mathrm{f}}=(1-|\mathbf{v}_{\mathrm{f}}|^2)^{-1/2}$.
 
-## `SEOBNRv5PHM` Example
+### `SEOBNRv5PHM` Example
+
+```
+python examples/seobnrv5phm_sxs_extcce_0008_h20_h30_comparison.py
+```
 
 This example compares the `SEOBNRv5PHM` waveform (including null memory modes computed perturbatively) with the [SXS:BBH_ExtCCE:0008](https://data.black-holes.org/waveforms/extcce_catalog.html) Ext-CCE waveform.
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5phm_sxs_bbh_extcce_0008_h20_h30_q1.png" width="85%"></p>
+<p align="center"><img src="examples/output/seobnrv5phm_sxs_bbh_extcce_0008_h20_h30_q1.png" width="85%"></p>
 
 
-## `TEOBResumS` Example
+### `TEOBResumS` Example
 
-This example compares the changes since $t_0$ in the nonlinear null memory modes reconstructed from `TEOBResumS-Giotto` oscillatory modes for nonspinning, circular BBH, BNS, and BH–NS binaries with $m_1=m_2=1.4M_\odot$, using NS quadrupolar tidal deformabilities calculated from the SLy EOS. Each waveform extends from an initial orbital frequency of $100~\mathrm{Hz}$ to its last sample.
+```
+python examples/teobresums_bbh_bns_bhns_h20_h30_comparison.py
+```
+
+The example reconstructs $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{S}}_{3,0}$ based on the `TEOBResumS-Giotto` oscillatory modes for nonspinning, circular BBH, BNS, and BH–NS binaries with $m_1=m_2=1.4M_\odot$, using NS quadrupolar tidal deformabilities calculated from the SLy EOS. Each waveform extends from an initial orbital frequency of $100~\mathrm{Hz}$ to its last finite sample.
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/teobresums_bbh_bns_bhns_h20_h30_m1p4_m1p4_sly_f200.png" width="85%"></p>
 
-## `FastEMRIWaveforms` Examples
+### `FastEMRIWaveforms` Examples
 
 ```bash
 python examples/fastemriwaveforms_emri_h20_h30_demo.py
 ```
 
-This example uses `FastEMRIWaveforms` to generate equatorial Kerr trajectories with initial eccentricities $e_0=0$ and $e_0=0.8$, mass ratio $q=10^5$, and spin $\chi=0.8$. It reconstructs $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{S}}_{3,0}$ from the oscillatory modes and compares the results with effective 0PN extrapolations. The calculation retains only the nonoscillatory ("DC") component of the memory waveform. With the default `frequency_source = "geodesic"`, the initial frequency parameter is $x_0=\left[M\Omega_\phi(t_0)\right]^{2/3}$, where $\Omega_\phi$ is the azimuthal fundamental frequency of the Kerr geodesic.
+This example uses `FastEMRIWaveforms` to generate 0PA waveforms for equatorial Kerr inspirals with initial eccentricities $e_0=0$ and $e_0=0.8$, mass ratio $q=10^5$, and spin $\chi=0.8$. It reconstructs $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{S}}_{3,0}$ from the oscillatory modes with $l\le 10$ and compares the results with effective 0PN extrapolations. The calculation retains only the nonoscillatory ("DC") component of each memory mode. With the default `frequency_source = "geodesic"`, the initial frequency parameter is $x_0=\left[M\Omega_\phi(t_0)\right]^{2/3}$, where $\Omega_\phi$ is the azimuthal fundamental frequency of the Kerr geodesic.
 
 For an eccentric Newtonian binary, [Favata](https://arxiv.org/abs/1108.3121) gives $\left\langle d h^{\mathrm{D},\mathrm{0PN}}_{2,0}/d(t/M)\right\rangle=\frac{256}{7}\sqrt{\frac{\pi}{30}}\frac{\nu^2 M}{R}(M/p)^5(1-e^2)^{3/2}\left(1+\frac{145}{48}e^2+\frac{73}{192}e^4\right)$, where $p$ is the semilatus rectum. The leading spin-memory mode is $\left\langle h^{\mathrm{S},\mathrm{0PN}}_{3,0}(e)\right\rangle=i\frac{16\pi}{25}\sqrt{\frac{30}{7\pi}}\frac{\nu^2 M}{R}(M/p)^{7/2}(1-e^2)^{3/2}\left(1+\frac{7}{8}e^2\right)$. The effective 0PN extrapolation uses $p(e)$ following the [Peters](https://journals.aps.org/pr/abstract/10.1103/PhysRev.136.B1224) evolution from the initial effective value $p_{\mathrm{eff}}$ matched to the $h^{\mathrm{D}}_{2,0}$ DC slope.
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/fastemriwaveforms_emri_h20_h30_q100000_p0_100_chi0p8.png" width="85%"></p>
+<p align="center"><img src="examples/output/fastemriwaveforms_emri_h20_h30_q100000_p0_100_chi0p8.png" width="85%"></p>
 
 The additional `fastemriwaveforms_arxiv_2407_19017_h20_comparison.py` example compares $h^{\mathrm{D}}_{2,0}$ calculated from `FastEMRIWaveforms` (with effective 0PN and PN extrapolations matched at $(\nu/M)t\approx-1.971\times10^6$) with the result reported in [arXiv:2407.19017](https://arxiv.org/abs/2407.19017).
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0.png?v=dd3c162967a6" width="85%"></p>
+<p align="center"><img src="examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0.png" width="85%"></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0_h2_minus2_h20.png" width="85%"></p>
 
-## `SuperRad` Example
+### `WaSABI` Example
+
+```bash
+python examples/wasabi_1pat1_h20.py
+```
+
+This example compares $\Delta h^{\mathrm{D}}_{2,0}(t)$ reconstructed from the `1PAT1`,  `0PASchwarz` (both with $l\le 5$), `SEOBNRv5EHM`, `BHPTNRSur1dq1e4` and `FastEMRIWaveforms` (with $l\le 10$) oscillatory modes for nonspinning, quasicircular binaries. The effective PN extrapolation is matched to the `1PAT1` result at $t_0$.
+
+<p align="center"><img src="examples/output/wasabi_1pat1_h20_q10.png" width="85%"></p>
+
+
+
+<p align="center"><img src="examples/output/wasabi_1pat1_h20_q10000.png" width="85%"></p>
+
+### `SuperRad` Example
 
 ```bash
 python examples/superrad_vector_cloud_h20_h30_demo.py
 ```
 
-This example uses `SuperRad` to evolve a relativistic vector $\lvert1011\rangle$ cloud and computes $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{S}}_{3,0}$. The calculation retains only the nonoscillatory ("DC") component of the memory waveform. The red dashed curves are quadrupolar approximations matched to the numerical values at $t_{\mathrm{sat}}$ and at the final time. For $t\geq t_{\mathrm{sat}}$, $h^{\mathrm{D}}_{2,0}(t)-h^{\mathrm{D}}_{2,0}(t_{\mathrm{sat}})\propto1-[1+(t-t_{\mathrm{sat}})/\tau_{\mathrm{gw}}]^{-1}$, while $h^{\mathrm{S}}_{3,0}(t)-h^{\mathrm{S}}_{3,0}(t_{\mathrm{sat}})\propto1-[1+(t-t_{\mathrm{sat}})/\tau_{\mathrm{gw}}]^{-2}$.
+The example reconstructs $h^{\mathrm{D}}_{2,0}$ and $h^{\mathrm{S}}_{3,0}$ for a relativistic vector $\lvert1011\rangle$ cloud based on the `SuperRad` oscillatory modes. The calculation retains only the nonoscillatory ("DC") component of the memory waveform. The red dashed curves are quadrupolar approximations matched to the numerical values at $t_{\mathrm{sat}}$ and at the final time. For $t\geq t_{\mathrm{sat}}$, $h^{\mathrm{D}}_{2,0}(t)-h^{\mathrm{D}}_{2,0}(t_{\mathrm{sat}})\propto1-[1+(t-t_{\mathrm{sat}})/\tau_{\mathrm{gw}}]^{-1}$, while $h^{\mathrm{S}}_{3,0}(t)-h^{\mathrm{S}}_{3,0}(t_{\mathrm{sat}})\propto1-[1+(t-t_{\mathrm{sat}})/\tau_{\mathrm{gw}}]^{-2}$.
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/superrad_vector_1011_h20_h30_alpha0p2_chi0p7.png" width="85%"></p>
+<p align="center"><img src="examples/output/superrad_vector_1011_h20_h30_alpha0p2_chi0p7.png" width="85%"></p>
 
-## Kerr Axial-Plunge Example
+### Kerr Axial-Plunge Example
 
 ```bash
 python examples/kerr_axial_plunge_e1p01_h20_h30_demo.py --input-csv INPUT.csv
 ```
 
-This example reconstructs the $(2,0)$ and $(3,0)$ null memory modes from the $(2\le l\le 7,m=0)$ linear Teukolsky modes of a test body plunging along the north axis of a Kerr black hole. For the linear modes we choose $h_{l,m}(t=-\infty)=0$. The parameters are $E=1.01$, $\chi=0.999$, and $\nu=10^{-4}$. The figure shows $\Delta h^{\mathrm{linear}}_{l,0}$ in blue, $10^5\Delta(h^{\mathrm{D}}_{l,0}+h^{\mathrm{S}}_{l,0})$ in black, and $10^5\Delta h^{\mathrm{D}}_{l,0}$ as a red dashed curve.
+This example reconstructs the null memory modes $h^{\mathrm{D/S}}_{2,0}$ and $h^{\mathrm{D/S}}_{3,0}$ from the $(2\le l\le 7,m=0)$ linear Teukolsky modes of a test body plunging along the north axis of a Kerr black hole. For the linear modes we choose $h_{l,m}(t=-\infty)=0$. The parameters are $E=1.01$, $\chi=0.999$, and $\nu=10^{-4}$. The figure shows $\Delta h^{\mathrm{linear}}_{l,0}$ in blue, $10^5\Delta(h^{\mathrm{D}}_{l,0}+h^{\mathrm{S}}_{l,0})$ in black, and $10^5\Delta h^{\mathrm{D}}_{l,0}$ as a red dashed curve.
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/kerr_axial_plunge_e1p01_h20_h30_nu1em04.png" width="85%"></p>
 
-## `qnm` Example
+### `qnm` Example
 
 ```bash
 python examples/qnm_kerr_220_h20_h30_demo.py
 ```
 
-This example uses `qnm` to construct the fundamental spin-weighted spheroidal $(l_{\mathrm{s}},m,n)=(2,2,0)$ QNM of a Kerr black hole with spin $\chi=0.7$. Spheroidal-to-spherical mixing preserves $m$, so the input waveform has vanishing $(2,0)$ and $(3,0)$ modes. For $u=(t-t_0)/M$ and $\omega_{220}=\omega_R+i\omega_I$ with $\omega_I<0$, each of the displayed displacement and spin components is proportional to $1-e^{2\omega_Iu}$. The plotted memory modes are normalized by $|A_{220}|^2$, with $A_{220}$ denoting the spheroidal-mode amplitude at $t_0$.
+This example reconstructs $h^{\mathrm{D/S}}_{2,0}$ and $h^{\mathrm{D/S}}_{3,0}$ from the fundamental spin-weighted spheroidal $(l_{\mathrm{s}},m,n)=(2,2,0)$ QNM of a Kerr black hole with spin $\chi=0.7$. Spheroidal-to-spherical mixing preserves $m$, so the input waveform has vanishing $h_{2,0}$ and $h_{3,0}$ modes. For $u=(t-t_0)/M$ and $\omega_{220}=\omega_R+i\omega_I$ with $\omega_I<0$, each of the displayed displacement and spin components is proportional to $1-e^{2\omega_Iu}$. The QNM frequency is evaluated with `qnm`. The plotted memory modes are normalized by $|A_{220}|^2$, with $A_{220}$ denoting the spheroidal-mode amplitude at $t_0$.
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/qnm_kerr_220_h20_h30_chi0p7.png?v=a87be8487b8f" width="85%"></p>
 
-## Particle Scattering Example
+### Particle Scattering Example
+
+```
+python examples/particle_scattering_supertranslation.py
+```
 
 The following panels show the supertranslation field $\alpha/M$ from ordinary, null, and total displacement memory for a $2 \to 3$ scattering process. The two massive particles have $m_1=m_2=M/2$, initial velocities $\mathbf{v}_{1,2}=\pm(3/5)\mathbf{e}_z$, and identical final velocities $\mathbf{v}'_1=\mathbf{v}'_2=-(9/41)\mathbf{e}_x$; in the final state, a massless particle is emitted along $\mathbf{e}_x$ with energy $9M/40$.
 
@@ -198,7 +230,7 @@ $$
 For fixed $R$ and $t\to \infty$, $v\to \frac{R}{t}\equiv V$, and the finite-radius mode has the late-time asymptotic behavior (assuming that $\frac{d h_{l,m}^\infty(u\ge u_*)}{du}=0$)
 
 $$
-h_{l,m}(t,R)\sim \mathcal{A}_l(V)h_{l,m}^\infty(u_*),
+h_{l,m}(t,R)\sim \mathcal{A}_l(V)h_{l,m}^\infty(u_*).
 $$
 
 See also the related discussion by [Caldwell](https://arxiv.org/abs/2506.20751v1). For $l\le 4$, the explicit expressions are

@@ -6,6 +6,14 @@ on:
       - main
     paths:
       - docs/**
+      - examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0.png
+      - examples/output/fastemriwaveforms_emri_h20_h30_q100000_p0_100_chi0p8.png
+      - examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png
+      - examples/output/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_q2_x0.015.png
+      - examples/output/seobnrv5phm_sxs_bbh_extcce_0008_h20_h30_q1.png
+      - examples/output/superrad_vector_1011_h20_h30_alpha0p2_chi0p7.png
+      - examples/output/wasabi_1pat1_h20_q10.png
+      - examples/output/wasabi_1pat1_h20_q10000.png
       - mkdocs.yml
       - .github/workflows/docs.yml
   workflow_dispatch:

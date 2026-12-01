@@ -148,6 +148,44 @@ def _eccentric_effective_0pn_deltas(
     return solution.y[1], h30 - h30[0]
 
 
+def _plot(path, title, t, comparison_t, y20, y30, e0, comparison_e0):
+    import matplotlib.pyplot as plt
+
+    labels = (
+        rf"$\mathtt{{FastEMRIWaveforms}}$ ($e_0={e0:g}$)",
+        rf"$\mathtt{{FastEMRIWaveforms}}$ ($e_0={comparison_e0:g}$)",
+        rf"effective 0PN ($e_0={e0:g}$)",
+        rf"effective 0PN ($e_0={comparison_e0:g}$)",
+    )
+    fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True, constrained_layout=True)
+    for ax, series, ylabel in zip(axes, (y20, y30), (
+        r"$\mathrm{Re}\,\Delta h^{\mathrm{D}}_{2,0}/(\nu M/R)$",
+        r"$\mathrm{Im}\,\Delta h^{\mathrm{S}}_{3,0}/(\nu M/R)$",
+    ), strict=True):
+        for clock, values, color, style, width, label in zip(
+            (t, comparison_t, t, comparison_t), series,
+            ("black", "#0072B2", "red", "red"), ("-", "-", "--", "--"),
+            (1.4, 1.4, 1.3, 1.3), labels, strict=True,
+        ):
+            ax.plot(clock, _positive_for_log(values), color=color, linestyle=style, linewidth=width, label=label)
+        ax.set_yscale("log")
+        ax.set_ylim(*_positive_log_limits(*series))
+        ax.set_ylabel(ylabel)
+        ax.grid(True, which="both", alpha=0.25)
+        ax.legend(loc="best", frameon=False, ncol=2)
+    axes[1].set_xlabel(r"$(t-t_0)/M$")
+    axes[1].ticklabel_format(axis="x", useMathText=True)
+    fig.suptitle(title)
+    fig.savefig(path, dpi=180)
+    plt.close(fig)
+
+
+def _title(q, x0, x_eff, spin):
+    exponent = int(np.log10(q)) if q >= 1e4 else 0
+    q_math = rf"10^{{{exponent}}}" if exponent and q == 10**exponent else f"{q:g}"
+    return rf"$q={q_math}$, $x_0={x0:.6g}$, $x_{{\rm eff}}={x_eff:.6g}$, $\chi={spin:.6g}$"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--primary-mass-msun", type=float, default=1.0e6)
@@ -329,106 +367,15 @@ def main() -> int:
             )
 
     if not args.no_plot:
-        import matplotlib.pyplot as plt
-
-        y20 = _positive_for_log(np.real(dh20_norm))
-        y30 = _positive_for_log(np.imag(dh30_norm))
-        y20_0pn = _positive_for_log(np.real(dh20_0pn_norm))
-        y30_0pn = _positive_for_log(np.imag(dh30_0pn_norm))
-        comparison_y20 = _positive_for_log(np.real(comparison_dh20_norm))
-        comparison_y30 = _positive_for_log(np.imag(comparison_dh30_norm))
-        comparison_y20_eccentric_0pn = _positive_for_log(
-            np.real(comparison_dh20_eccentric_0pn_norm)
+        _plot(
+            png_path, _title(result["q"], result["x_orb0"], result["x_eff_0pn"], args.spin),
+            rel_t[plot_idx], comparison_rel_t[comparison_plot_idx],
+            (dh20_norm[plot_idx].real, comparison_dh20_norm[comparison_plot_idx].real,
+             dh20_0pn_norm[plot_idx].real, comparison_dh20_eccentric_0pn_norm[comparison_plot_idx].real),
+            (dh30_norm[plot_idx].imag, comparison_dh30_norm[comparison_plot_idx].imag,
+             dh30_0pn_norm[plot_idx].imag, comparison_dh30_eccentric_0pn_norm[comparison_plot_idx].imag),
+            args.e0, args.comparison_e0,
         )
-        comparison_y30_eccentric_0pn = _positive_for_log(
-            np.imag(comparison_dh30_eccentric_0pn_norm)
-        )
-        y20_lim = _positive_log_limits(
-            y20,
-            y20_0pn,
-            comparison_y20,
-            comparison_y20_eccentric_0pn,
-        )
-        y30_lim = _positive_log_limits(
-            y30,
-            y30_0pn,
-            comparison_y30,
-            comparison_y30_eccentric_0pn,
-        )
-        few_label = rf"$\mathtt{{FastEMRIWaveforms}}$ ($e_0={args.e0:g}$)"
-        comparison_label = rf"$\mathtt{{FastEMRIWaveforms}}$ ($e_0={args.comparison_e0:g}$)"
-        effective_label = rf"effective 0PN ($e_0={args.e0:g}$)"
-        comparison_effective_label = rf"effective 0PN ($e_0={args.comparison_e0:g}$)"
-
-        fig, axes = plt.subplots(2, 1, figsize=(9, 7), sharex=True, constrained_layout=True)
-        axes[0].plot(rel_t[plot_idx], y20[plot_idx], color="black", linewidth=1.4, label=few_label)
-        axes[0].plot(
-            comparison_rel_t[comparison_plot_idx],
-            comparison_y20[comparison_plot_idx],
-            color="#0072B2",
-            linewidth=1.4,
-            label=comparison_label,
-        )
-        axes[0].plot(
-            rel_t[plot_idx],
-            y20_0pn[plot_idx],
-            color="red",
-            linestyle="--",
-            linewidth=1.3,
-            label=effective_label,
-        )
-        axes[0].plot(
-            comparison_rel_t[comparison_plot_idx],
-            comparison_y20_eccentric_0pn[comparison_plot_idx],
-            color="red",
-            linestyle="--",
-            linewidth=1.3,
-            label=comparison_effective_label,
-        )
-        axes[0].set_yscale("log")
-        axes[0].set_ylim(*y20_lim)
-        axes[0].set_ylabel(r"$\mathrm{Re}\,\Delta h^{\mathrm{D}}_{2,0}/(\nu M/R)$")
-        axes[0].grid(True, which="both", alpha=0.25)
-        axes[0].legend(loc="best", frameon=False, ncol=2)
-
-        axes[1].plot(rel_t[plot_idx], y30[plot_idx], color="black", linewidth=1.4, label=few_label)
-        axes[1].plot(
-            comparison_rel_t[comparison_plot_idx],
-            comparison_y30[comparison_plot_idx],
-            color="#0072B2",
-            linewidth=1.4,
-            label=comparison_label,
-        )
-        axes[1].plot(
-            rel_t[plot_idx],
-            y30_0pn[plot_idx],
-            color="red",
-            linestyle="--",
-            linewidth=1.3,
-            label=effective_label,
-        )
-        axes[1].plot(
-            comparison_rel_t[comparison_plot_idx],
-            comparison_y30_eccentric_0pn[comparison_plot_idx],
-            color="red",
-            linestyle="--",
-            linewidth=1.3,
-            label=comparison_effective_label,
-        )
-        axes[1].set_yscale("log")
-        axes[1].set_ylim(*y30_lim)
-        axes[1].set_ylabel(r"$\mathrm{Im}\,\Delta h^{\mathrm{S}}_{3,0}/(\nu M/R)$")
-        axes[1].set_xlabel(r"$(t-t_0)/M$")
-        axes[1].grid(True, which="both", alpha=0.25)
-        axes[1].legend(loc="best", frameon=False, ncol=2)
-        fig.suptitle(
-            rf"$\mathtt{{FastEMRIWaveforms}}$, "
-            rf"$q={result['q']:.6g}$, $x_0={result['x_orb0']:.6g}$, "
-            rf"$x_{{\rm eff}}={result['x_eff_0pn']:.6g}$, "
-            rf"$\chi={args.spin:.6g}$"
-        )
-        fig.savefig(png_path, dpi=180)
-        plt.close(fig)
 
     print("FastEMRIWaveforms EMRI h20/h30 memory demo")
     print(f"q = {result['q']:.12e}")
