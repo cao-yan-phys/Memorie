@@ -97,7 +97,7 @@ def plot(path, q, table):
                 color="#d9a400", ls=":", lw=2.0, label=name)
     pn = table[memory_field("effective_PN")]
     if np.any(np.isfinite(pn)):
-        ax.plot(clock, pn, color="tab:red", ls="-.", lw=1.5, label="effective PN")
+        ax.plot(clock, pn, color="tab:red", ls="-.", lw=1.5, label="effective 3.5PN")
     ax.set_xlabel(r"$(t-t_0)/M$")
     ax.set_ylabel(r"$\Delta h^{\mathrm{D}}_{2,0}/(\nu M/R)$")
     ax.set_xlim(0, 1.02 * max(table[time_field(name)][-1] for name in (*MODELS, COMPARISON[q])))

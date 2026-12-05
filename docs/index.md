@@ -65,9 +65,9 @@ Warning: `SEOBNRv5EHM` does not provide the $h_{3,1}$ mode, so this example adds
 
 <p align="center"><img src="examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png" width="85%"></p>
 
-The following figure compares effective 0PN and PN extrapolations; the latter uses the 3.5PN formula for $h^{\mathrm{D}}_{2,0}(x)$ and the 3PN formula for $\dot{x}$.
+The following figure compares effective 0PN and 3.5PN extrapolations. The latter uses the 3.5PN expressions for $h^{\mathrm{D}}_{2,0}(x)$ [[Cunningham et al.]](https://arxiv.org/html/2410.23950v2#S3.SS3) and $\dot{x}$ [[Favata]](https://arxiv.org/pdf/0812.0069#page=14).
 
-<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712_h20_effective_prehistory.png" width="85%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712_h20_effective_prehistory.png?v=16f54b18b349" width="85%"></p>
 
 ### `SEOBNRv5EHM` and `NRHybSur3dq8_CCE` Comparison
 
@@ -122,7 +122,7 @@ For an eccentric Newtonian binary, [Favata](https://arxiv.org/abs/1108.3121) giv
 
 <p align="center"><img src="examples/output/fastemriwaveforms_emri_h20_h30_q100000_p0_100_chi0p8.png" width="85%"></p>
 
-The additional `fastemriwaveforms_arxiv_2407_19017_h20_comparison.py` example compares $h^{\mathrm{D}}_{2,0}$ calculated from `FastEMRIWaveforms` (with effective 0PN and PN extrapolations matched at $(\nu/M)t\approx-1.971\times10^6$) with the result reported in [arXiv:2407.19017](https://arxiv.org/abs/2407.19017).
+The additional `fastemriwaveforms_arxiv_2407_19017_h20_comparison.py` example compares $h^{\mathrm{D}}_{2,0}$ calculated from `FastEMRIWaveforms` (with effective 0PN and 3.5PN extrapolations matched at $(\nu/M)t\approx-1.971\times10^6$) with the result reported in [arXiv:2407.19017](https://arxiv.org/abs/2407.19017).
 
 <p align="center"><img src="examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0.png" width="85%"></p>
 
@@ -134,7 +134,7 @@ The additional `fastemriwaveforms_arxiv_2407_19017_h20_comparison.py` example co
 python examples/wasabi_1pat1_h20.py
 ```
 
-This example compares $\Delta h^{\mathrm{D}}_{2,0}(t)$ reconstructed from the `1PAT1`,  `0PASchwarz` (both with $l\le 5$), `SEOBNRv5EHM`, `BHPTNRSur1dq1e4` and `FastEMRIWaveforms` (with $l\le 10$) oscillatory modes for nonspinning, quasicircular binaries. The effective PN extrapolation is matched to the `1PAT1` result at $t_0$.
+This example compares $\Delta h^{\mathrm{D}}_{2,0}(t)$ reconstructed from the `1PAT1`,  `0PASchwarz` (both with $l\le 5$), `SEOBNRv5EHM`, `BHPTNRSur1dq1e4` and `FastEMRIWaveforms` (with $l\le 10$) oscillatory modes for nonspinning, quasicircular binaries. The effective 3.5PN extrapolation is matched to the `1PAT1` result at $t_0$.
 
 <p align="center"><img src="examples/output/wasabi_1pat1_h20_q10.png" width="85%"></p>
 

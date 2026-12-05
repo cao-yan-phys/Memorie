@@ -145,7 +145,7 @@ def _plot(
         ax.plot(
             effective_pn[:, 0], pn_h20,
             color="black", marker=".", linestyle="none", markersize=4.5,
-            label="effective PN", zorder=4,
+            label="effective 3.5PN", zorder=4,
         )
     ax.set_xlim(X_MIN, X_MAX)
     ax.set_ylim(0.0, 0.11)
