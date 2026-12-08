@@ -45,7 +45,7 @@ The calculation uses the supplied strain modes in their given Bondi frame. If a 
 
 Besides the nonlinear null GW memory, Memorie can also compute the energy, linear-momentum, angular-momentum, and helicity fluxes from the supplied strain modes, together with their cumulative integrals. These are implemented in `compute_poincare_fluxes` and `compute_helicity_flux`.
 
-Additionally, `particle_displacement_memory.py` evaluates the displacement memory offset $\Delta h_{l,m}$ from initial and final particle states of a scattering process.
+Additionally, `particle_displacement_memory.py` evaluates the linear displacement memory offset $\Delta h_{l,m}$ from initial and final particle states of a scattering process.
 
 ## Examples
 
@@ -61,9 +61,9 @@ The example reconstructs $h^{\mathrm{D}}_{2,0}$, $h^{\mathrm{S}}_{3,0}$, $h^{\ma
 
 The default initial PN parameter is $x_0=0.015$, implemented as `omega_start = 0.015**1.5`. Before calculating the CM memory modes, the example sets $h^{\mathrm{D}}_{2,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{2,0}(x_{\mathrm{eff}})$ and $h^{\mathrm{D}}_{4,0}(t_0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(x_{\mathrm{eff}})$, with $h^{\mathrm{D},\mathrm{0PN}}_{2,0}(0)=h^{\mathrm{D},\mathrm{0PN}}_{4,0}(0)=0$. The chosen binary mass ratio is $q=2$.
 
-Warning: `SEOBNRv5EHM` does not provide the $h_{3,1}$ mode, so this example adds the 0PN expression for that mode. The truncated calculation uses only the radiative modes retained in the 0PN derivation.
+Warning: `SEOBNRv5EHM` does not provide the $h_{3,1}$ mode, so this example adds the 0PN expression for that mode. The truncated calculation uses only input modes entering the 0PN CM memory calculation: $\{h_{2,\pm1},h_{2,\pm2},h_{3,\pm1},h_{3,\pm3},h_{2,0},h_{4,0}\}$.
 
-<p align="center"><img src="examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png" width="85%"></p>
+<p align="center"><img src="examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png?v=e2064eb8978c" width="85%"></p>
 
 The following figure compares effective 0PN and 3.5PN extrapolations. The latter uses the 3.5PN expressions for $h^{\mathrm{D}}_{2,0}(x)$ [[Cunningham et al.]](https://arxiv.org/html/2410.23950v2#S3.SS3) and $\dot{x}$ [[Favata]](https://arxiv.org/pdf/0812.0069#page=14).
 
@@ -178,9 +178,19 @@ This example reconstructs $h^{\mathrm{D/S}}_{2,0}$ and $h^{\mathrm{D/S}}_{3,0}$ 
 python examples/particle_scattering_supertranslation.py
 ```
 
-The following panels show the supertranslation field $\alpha/M$ from ordinary, null, and total displacement memory for a $2 \to 3$ scattering process. The two massive particles have $m_1=m_2=M/2$, initial velocities $\mathbf{v}_{1,2}=\pm(3/5)\mathbf{e}_z$, and identical final velocities $\mathbf{v}'_1=\mathbf{v}'_2=-(9/41)\mathbf{e}_x$; in the final state, a massless particle is emitted along $\mathbf{e}_x$ with energy $9M/40$.
+The following panels show the supertranslation field $\alpha/M$ from ordinary, null, and total linear displacement memory for a $2 \to 3$ scattering process. The two massive particles have $m_1=m_2=M/2$, initial velocities $\mathbf{v}_{1,2}=\pm(3/5)\mathbf{e}_z$, and identical final velocities $\mathbf{v}'_1=\mathbf{v}'_2=-(9/41)\mathbf{e}_x$; in the final state, a massless particle is emitted along $\mathbf{e}_x$ with energy $9M/40$.
 
 <p align="center"><img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/examples/output/particle_scattering_supertranslation_q1_p0p375.png?v=5c6dc579c3e0" width="100%"></p>
+
+### GW Scattering Example
+
+```bash
+python examples/schwarzschild_scattering.py
+```
+
+`schwarzschild_scattering` uses linear perturbation theory to compute gravitational-wave scattering by a Schwarzschild black hole with mass $M$. Let $\lim_{r\to\infty}rh=H$. The waveforms $H_{l,m}^-(v)$ and $H_{l,m}^+(u)$ at past and future null infinities are parametrized by the advanced and retarded times $v=t+r_*$ and $u=t-r_*$, respectively, where  $r_*=r + 2M\ln\!\left(\frac{r}{2M}-1\right)$ is the tortoise coordinate, and $(t,r)$ are the Schwarzschild coordinates. This example considers an incident waveform $H_{2,0}(v)$ with displacement memory $\Delta H_{2,0}=H_{2,0}^-(\infty)-H_{2,0}^-(-\infty)$.
+
+<p align="center"><img src="examples/output/schwarzschild_scattering_l2m0.png?v=743281da9755" width="85%"></p>
 
 ## The Persistence of Displacement Memory
 
@@ -271,7 +281,3 @@ $$
 In the null-infinity limit, $\mathcal{B}(\rho\to\infty)\to 1$. At fixed finite $R$, the limit $U\to-\infty$ gives $\rho\to0$ and $\mathcal{B}(\rho)=-\frac{\rho}{5}\ln\rho+\mathcal{O}(\rho)\to0$.
 
 However, for a distant interferometric detector in the wave zone, the memory waveform $h_{l,m}^\infty(U)$ at null infinity gives the complete detector response at leading order in $1/R$, even though $h_{l,m}(t,R)$ eventually fades away.
-
-## Restoration of Displacement Memory in Schwarzschild Scattering
-
-<p align="center">  <img src="https://raw.githubusercontent.com/cao-yan-phys/Memorie/main/memory_formation_l2m0.png?v=c536df36eae0" width="80%"></p><p align="center"></p>

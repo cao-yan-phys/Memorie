@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 from pathlib import Path
 import sys
 
@@ -31,16 +30,6 @@ from memorie import (
     phase_from_h22_lo,
     symmetric_mass_ratio,
 )
-
-
-def _relative_error(value: complex, reference: complex) -> float:
-    reference_abs = abs(reference)
-    return float(abs(value - reference) / reference_abs) if reference_abs else np.nan
-
-
-def _format_complex(value: complex) -> str:
-    value = complex(value)
-    return f"{value.real:+.6e}{value.imag:+.6e}j"
 
 
 def _x_0pn_series(t: np.ndarray, x0: float, q: float) -> np.ndarray:
@@ -124,8 +113,13 @@ def _plot(data, png_path, duration: float | None = None) -> None:
     import matplotlib.pyplot as plt
 
     plt.rcParams["axes.formatter.use_mathtext"] = True
-    fig, axes = plt.subplots(5, 2, figsize=(11, 12.5), sharex=True, constrained_layout=True)
+    cm_targets = tuple(cm_strain_lo_modes(float(data["q"][0]), 1.0, 0.0))
+    count = 3 + len(cm_targets)
+    rows = (count + 1) // 2
+    fig, axes = plt.subplots(rows, 2, figsize=(11, 2.5 * rows), sharex=True, constrained_layout=True)
     flat = axes.ravel()
+    for ax in flat[count:]:
+        ax.remove()
     time = data["time_M"]
     indices = _plot_indices(time, duration)
     cutoff = time[indices[-1]] if len(indices) < len(time) else None
@@ -135,11 +129,11 @@ def _plot(data, png_path, duration: float | None = None) -> None:
         r"Re $\Delta h^{\rm D}_{4,0}/(\nu M/R)$",
     ), strict=True):
         ax.plot(time[indices], data[f"{mode}_numeric"][indices], color="black", linewidth=1.4,
-                label="SEOBNRv5EHM + 0PN (3,1)")
+                label="SEOBNRv5EHM")
         ax.plot(time[indices], data[f"{mode}_0pn"][indices], color="red", linestyle="--",
                 linewidth=1.3, label="effective 0PN")
         ax.set_ylabel(label)
-    for ax, (l, m) in zip(flat[3:], CM_TARGETS, strict=True):
+    for ax, (l, m) in zip(flat[3:count], cm_targets, strict=True):
         for kind, color, style, width, label in (
             ("full", "black", "-", 1.4, "SEOBNRv5EHM + 0PN (3,1)"),
             ("truncated", "tab:blue", "-.", 1.3, "SEOBNRv5EHM (truncated) + 0PN (3,1)"),
@@ -150,9 +144,10 @@ def _plot(data, png_path, duration: float | None = None) -> None:
             ax.plot(envelope_time[:end], data[f"cm_{l}_{m}_{kind}_envelope"][:end],
                     color=color, linestyle=style, linewidth=width, label=label)
         ax.set_ylabel(rf"$|\Delta h^{{\rm CM}}_{{{l},{m}}}|_{{\rm envelope}}/(\nu M/R)$")
-    for ax in flat:
+    for ax in flat[:count]:
         ax.grid(True, alpha=0.25)
-    for ax in flat[-2:]:
+    for ax in flat[count-2:count]:
+        ax.tick_params(labelbottom=True)
         ax.set_xlabel(r"$(t-t_0)/M$")
     for index in (0, 3):
         flat[index].legend(loc="best", frameon=False)
@@ -160,7 +155,116 @@ def _plot(data, png_path, duration: float | None = None) -> None:
     plt.close(fig)
 
 
-CM_TARGETS = [(3, 1), (3, 3), (5, 1), (5, 3), (5, 5), (7, 1), (7, 3)]
+CM_TRUNCATED_INPUTS = {
+    (2, -2), (2, -1), (2, 0), (2, 1), (2, 2),
+    (3, -3), (3, -1), (3, 1), (3, 3), (4, 0),
+}
+
+
+def _generate_modes(q, omega_start, total_mass_solar, delta_t):
+    try:
+        from pyseobnr.generate_waveform import generate_modes_opt
+    except ImportError as exc:
+        raise SystemExit("This example requires pyseobnr.") from exc
+
+    t, raw_modes = generate_modes_opt(
+        q, 0.0, 0.0, omega_start, eccentricity=0.0, approximant="SEOBNRv5EHM",
+        settings={"EccIC": 0, "M": total_mass_solar,
+                  "dt": delta_t * total_mass_solar * MTSUN_SI, "lmax_nyquist": 1},
+    )
+    return t, {tuple(map(int, key.split(","))): value for key, value in raw_modes.items()}
+
+
+def _compute_circular_memory(t, positive_modes, q, lmax):
+    oscillatory_modes = complete_nonprecessing_modes(positive_modes)
+    oscillatory_hdot = differentiate_modes(t, oscillatory_modes)
+    h31_0pn, dh31_0pn_dt = _h31_0pn_from_h22(t, oscillatory_modes[(2, 2)], q)
+
+    primary = compute_memory_modes(t, oscillatory_modes, ((2, 0), (3, 0), (4, 0)),
+                                   lmax=lmax, hdot=oscillatory_hdot, include_cm=False)
+
+    h20 = primary[(2, 0)]["h_displacement"]
+    dh20_dt = primary[(2, 0)]["dh_displacement_dt"]
+    x_eff = infer_x_eff_from_dh20(dh20_dt[0], q)
+    h40 = primary[(4, 0)]["h_displacement"]
+    dh40_dt = primary[(4, 0)]["dh_displacement_dt"]
+
+    cm_targets = tuple(cm_strain_lo_modes(q, 1.0, 0.0))
+    supplemented_modes = {
+        **oscillatory_modes,
+        (2, 0): h20 - h20[0] + h20_lo(q, x_eff),
+        (3, 1): h31_0pn,
+        (3, -1): -np.conjugate(h31_0pn),
+        (4, 0): h40 - h40[0] + h40_lo(q, x_eff),
+    }
+    supplemented_hdot = {
+        **oscillatory_hdot,
+        (2, 0): dh20_dt,
+        (3, 1): dh31_0pn_dt,
+        (3, -1): -np.conjugate(dh31_0pn_dt),
+        (4, 0): dh40_dt,
+    }
+    with_supplemented_modes = compute_memory_modes(
+        t,
+        supplemented_modes,
+        cm_targets,
+        lmax=lmax,
+        hdot=supplemented_hdot,
+    )
+
+    truncated_modes = {
+        mode: value for mode, value in supplemented_modes.items() if mode in CM_TRUNCATED_INPUTS
+    }
+    truncated_hdot = {
+        mode: value for mode, value in supplemented_hdot.items() if mode in CM_TRUNCATED_INPUTS
+    }
+    with_truncated_modes = compute_memory_modes(
+        t,
+        truncated_modes,
+        cm_targets,
+        lmax=lmax,
+        hdot=truncated_hdot,
+    )
+
+    return x_eff, oscillatory_modes[(2, 2)], primary, with_supplemented_modes, with_truncated_modes
+
+
+def _compute_plot_data(t, positive_modes, q, omega_start, lmax):
+    x_eff, h22, primary, with_supplemented_modes, with_truncated_modes = _compute_circular_memory(
+        t, positive_modes, q, lmax,
+    )
+    x_0pn = _x_0pn_series(t, x_eff, q)
+    phase_0pn = phase_from_h22_lo(h22[0]) + cumulative_integral(t, x_0pn**1.5)
+    cm_0pn = cm_strain_lo_modes(q, x_0pn, phase_0pn)
+    elapsed = t - t[0]
+    nu = symmetric_mass_ratio(q)
+    numeric_phase = -0.5 * np.unwrap(np.angle(h22))
+    h20 = primary[(2, 0)]["h_displacement"]
+    h30 = primary[(3, 0)]["h_spin"]
+    h40 = primary[(4, 0)]["h_displacement"]
+    h30_0pn = h30_spin_lo(q, 1.0) * x_0pn**3.5
+    data = {
+        "q": np.asarray([q]),
+        "omega_start": np.asarray([omega_start]),
+        "x_eff": np.asarray([x_eff]),
+        "time_M": elapsed,
+        "h20_numeric": np.real(h20 - h20[0]) / nu,
+        "h20_0pn": k20_lo(q) * (x_0pn - x_0pn[0]) / nu,
+        "h30_numeric": np.imag(h30 - h30[0]) / nu,
+        "h30_0pn": np.imag(h30_0pn - h30_0pn[0]) / nu,
+        "h40_numeric": np.real(h40 - h40[0]) / nu,
+        "h40_0pn": h40_lo(q, 1.0) * (x_0pn - x_0pn[0]) / nu,
+    }
+    for (l, m), analytic in cm_0pn.items():
+        for kind, strain, phase in (
+            ("full", with_supplemented_modes[l, m]["h_cm"], numeric_phase),
+            ("truncated", with_truncated_modes[l, m]["h_cm"], numeric_phase),
+            ("0pn", analytic, phase_0pn),
+        ):
+            clock, envelope = _cycle_max_envelope(elapsed, phase, np.abs(strain - strain[0]) / nu, m)
+            data[f"cm_{l}_{m}_{kind}_time_M"] = clock
+            data[f"cm_{l}_{m}_{kind}_envelope"] = envelope
+    return data
 
 
 def main() -> int:
@@ -172,247 +276,31 @@ def main() -> int:
     parser.add_argument("--total-mass-solar", type=float, default=50.0)
     parser.add_argument("--output-dir", default=str(ROOT / "examples" / "output"))
     parser.add_argument("--plot-duration", type=float, default=1_250_000.0)
-    parser.add_argument("--no-plot", action="store_true")
-    parser.add_argument("--plot-from-cache", action="store_true")
+    plot_mode = parser.add_mutually_exclusive_group()
+    plot_mode.add_argument("--no-plot", action="store_true")
+    plot_mode.add_argument("--plot-from-cache", action="store_true")
     args = parser.parse_args()
+    output_dir = Path(args.output_dir)
+    stem = f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}"
+    plot_data_path = output_dir / f"{stem}_plot_data.npz"
+    png_path = output_dir / f"{stem}.png"
     if args.plot_from_cache:
-        path = Path(args.output_dir) / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}"
-        with np.load(path.with_name(f"{path.name}_plot_data.npz")) as data:
-            _plot(data, path.with_name(f"{path.name}.png"), duration=args.plot_duration)
+        with np.load(plot_data_path, allow_pickle=False) as data:
+            targets = cm_strain_lo_modes(args.q, 1.0, 0.0)
+            if any(f"cm_{l}_{m}_{kind}_{field}" not in data for l, m in targets
+                   for kind in ("full", "truncated", "0pn") for field in ("time_M", "envelope")):
+                parser.error("The plot data must include all CM targets through relative 3PN.")
+            _plot(data, png_path, duration=args.plot_duration)
         return 0
 
-    try:
-        from pyseobnr.generate_waveform import generate_modes_opt
-    except ImportError as exc:
-        raise SystemExit("This example requires pyseobnr.") from exc
-
-    t, raw_modes = generate_modes_opt(
-        args.q,
-        0.0,
-        0.0,
-        args.omega_start,
-        eccentricity=0.0,
-        approximant="SEOBNRv5EHM",
-        settings={
-            "EccIC": 0,
-            "M": args.total_mass_solar,
-            "dt": args.delta_t * args.total_mass_solar * MTSUN_SI,
-            "lmax_nyquist": 1,
-        },
-    )
-    pyseobnr_positive_modes = {tuple(map(int, key.split(","))): value for key, value in raw_modes.items()}
-    oscillatory_modes = complete_nonprecessing_modes(pyseobnr_positive_modes)
-    oscillatory_hdot = differentiate_modes(t, oscillatory_modes)
-
-    cm_targets = CM_TARGETS
-    targets = [(2, 0), (3, 0), (4, 0), *cm_targets]
-    primary = compute_memory_modes(t, oscillatory_modes, targets, lmax=args.lmax, hdot=oscillatory_hdot)
-
-    h20 = primary[(2, 0)]["h_displacement"]
-    dh20_dt = primary[(2, 0)]["dh_displacement_dt"]
-    x_eff = infer_x_eff_from_dh20(dh20_dt[0], args.q)
-    h40 = primary[(4, 0)]["h_displacement"]
-    dh40_dt = primary[(4, 0)]["dh_displacement_dt"]
-
-    h20_cm_input = h20 - h20[0] + h20_lo(args.q, x_eff)
-    h40_cm_input = h40 - h40[0] + h40_lo(args.q, x_eff)
-    modes_with_h20 = dict(oscillatory_modes)
-    modes_with_h20[(2, 0)] = h20_cm_input
-    hdot_with_h20 = dict(oscillatory_hdot)
-    hdot_with_h20[(2, 0)] = dh20_dt
-    h31_0pn, dh31_0pn_dt = _h31_0pn_from_h22(
-        t,
-        oscillatory_modes[(2, 2)],
-        args.q,
-    )
-    supplemented_modes = dict(modes_with_h20)
-    supplemented_modes[(3, 1)] = h31_0pn
-    supplemented_modes[(3, -1)] = -np.conjugate(h31_0pn)
-    supplemented_modes[(4, 0)] = h40_cm_input
-    supplemented_hdot = dict(hdot_with_h20)
-    supplemented_hdot[(3, 1)] = dh31_0pn_dt
-    supplemented_hdot[(3, -1)] = -np.conjugate(dh31_0pn_dt)
-    supplemented_hdot[(4, 0)] = dh40_dt
-    with_supplemented_modes = compute_memory_modes(
-        t,
-        supplemented_modes,
-        cm_targets,
-        lmax=args.lmax,
-        hdot=supplemented_hdot,
-    )
-
-    lo_input_modes = {
-        (2, -2),
-        (2, 0),
-        (2, 2),
-        (3, -3),
-        (3, -1),
-        (3, 1),
-        (3, 3),
-        (4, 0),
-    }
-    truncated_modes = {
-        mode: value for mode, value in supplemented_modes.items() if mode in lo_input_modes
-    }
-    truncated_hdot = {
-        mode: value for mode, value in supplemented_hdot.items() if mode in lo_input_modes
-    }
-    with_truncated_modes = compute_memory_modes(
-        t,
-        truncated_modes,
-        cm_targets,
-        lmax=args.lmax,
-        hdot=truncated_hdot,
-    )
-
-    phase0 = phase_from_h22_lo(oscillatory_modes[(2, 2)][0])
-    cm_lo_full = cm_strain_lo_modes(args.q, x_eff, phase0)
-
-    print("SEOBNRv5EHM circular nonprecessing memory demo")
-    print(f"q = {args.q:g}, omega_start = {args.omega_start:g}")
-    print(f"samples = {len(t)}, time range = [{t[0]:.3f}, {t[-1]:.3f}] M")
-    print(f"pyseobnr positive-m modes = {sorted(pyseobnr_positive_modes)}")
-    print()
-    print("Effective 0PN initial x from dot h20")
-    print(f"Re(dot h20)_0 = {np.real(dh20_dt[0]):.12e}")
-    print(f"x_eff = {x_eff:.12e}")
-    print(f"h20_CM_input(t0) = {h20_cm_input[0].real:.12e}")
-    print(f"h40_CM_input(t0) = {h40_cm_input[0].real:.12e}")
-    print()
-    print("Initial CM strain modes")
-    print("mode        full + 0PN (3,1)        truncated + 0PN         corrected LO PN")
-    rows = []
-    for target in cm_targets:
-        supplemented = with_supplemented_modes[target]["h_cm"][0]
-        truncated = with_truncated_modes[target]["h_cm"][0]
-        full = cm_lo_full[target]
-        rows.append(
-            {
-                "mode": str(target),
-                "supplemented": supplemented,
-                "truncated": truncated,
-                "lo_full": full,
-            }
-        )
-        print(
-            f"{target!s:<6} {_format_complex(supplemented):>24}"
-            f"  {_format_complex(truncated):>24}  {_format_complex(full):>24}"
-        )
-
-    output_dir = Path(args.output_dir)
+    t, positive_modes = _generate_modes(args.q, args.omega_start, args.total_mass_solar, args.delta_t)
+    data = _compute_plot_data(t, positive_modes, args.q, args.omega_start, args.lmax)
+    x_eff = data["x_eff"][0]
     output_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = output_dir / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}.csv"
-    with csv_path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(
-            [
-                "quantity",
-                "supplemented_real",
-                "supplemented_imag",
-                "truncated_real",
-                "truncated_imag",
-                "lo_full_real",
-                "lo_full_imag",
-                "relerr_supplemented",
-                "relerr_truncated",
-            ]
-        )
-        for row in rows:
-            writer.writerow(
-                [
-                    row["mode"],
-                    row["supplemented"].real,
-                    row["supplemented"].imag,
-                    row["truncated"].real,
-                    row["truncated"].imag,
-                    row["lo_full"].real,
-                    row["lo_full"].imag,
-                    _relative_error(row["supplemented"], row["lo_full"]),
-                    _relative_error(row["truncated"], row["lo_full"]),
-                ]
-            )
-    print(f"Saved comparison table: {csv_path}")
-
+    np.savez_compressed(plot_data_path, **data)
     if not args.no_plot:
-        x_0pn = _x_0pn_series(t, x_eff, args.q)
-        phase_0pn = phase0 + cumulative_integral(t, x_0pn**1.5)
-        indices = _plot_indices(t, args.plot_duration)
-        t_plot = t[indices] - t[0]
-        x_plot = x_0pn[indices]
-        phase_plot = phase_0pn[indices]
-
-        h20_0pn = k20_lo(args.q) * x_plot
-        h30_0pn = np.array([h30_spin_lo(args.q, x_value) for x_value in x_plot])
-        h40_0pn = np.array([h40_lo(args.q, x_value) for x_value in x_plot])
-        cm_0pn_coefficients = cm_strain_lo_modes(args.q, 1.0, 0.0)
-        cm_0pn = {
-            target: (
-                cm_0pn_coefficients[target]
-                * x_plot**4
-                * np.exp(-1j * target[1] * phase_plot)
-            )
-            for target in cm_targets
-        }
-        nu = symmetric_mass_ratio(args.q)
-        numeric_orbital_phase = -0.5 * np.unwrap(
-            np.angle(oscillatory_modes[(2, 2)][indices])
-        )
-
-        plot_data: dict[str, np.ndarray] = {
-            "q": np.asarray([args.q]),
-            "omega_start": np.asarray([args.omega_start]),
-            "x_eff": np.asarray([x_eff]),
-            "time_M": t_plot,
-            "h20_numeric": np.real(h20[indices] - h20[0]) / nu,
-            "h20_0pn": np.real(h20_0pn - h20_0pn[0]) / nu,
-            "h30_numeric": np.imag(primary[(3, 0)]["h_spin"][indices] - primary[(3, 0)]["h_spin"][0]) / nu,
-            "h30_0pn": np.imag(h30_0pn - h30_0pn[0]) / nu,
-            "h40_numeric": np.real(h40[indices] - h40[0]) / nu,
-            "h40_0pn": np.real(h40_0pn - h40_0pn[0]) / nu,
-        }
-        for target in cm_targets:
-            supplemented = np.abs(
-                with_supplemented_modes[target]["h_cm"][indices]
-                - with_supplemented_modes[target]["h_cm"][0]
-            ) / nu
-            truncated = np.abs(
-                with_truncated_modes[target]["h_cm"][indices]
-                - with_truncated_modes[target]["h_cm"][0]
-            ) / nu
-            effective_0pn = np.abs(cm_0pn[target] - cm_0pn[target][0]) / nu
-            supplemented_t, supplemented_envelope = _cycle_max_envelope(
-                t_plot,
-                numeric_orbital_phase,
-                supplemented,
-                target[1],
-            )
-            truncated_t, truncated_envelope = _cycle_max_envelope(
-                t_plot,
-                numeric_orbital_phase,
-                truncated,
-                target[1],
-            )
-            effective_t, effective_envelope = _cycle_max_envelope(
-                t_plot,
-                phase_plot,
-                effective_0pn,
-                target[1],
-            )
-            key = f"cm_{target[0]}_{target[1]}"
-            plot_data[f"{key}_full_time_M"] = supplemented_t
-            plot_data[f"{key}_full_envelope"] = supplemented_envelope
-            plot_data[f"{key}_truncated_time_M"] = truncated_t
-            plot_data[f"{key}_truncated_envelope"] = truncated_envelope
-            plot_data[f"{key}_0pn_time_M"] = effective_t
-            plot_data[f"{key}_0pn_envelope"] = effective_envelope
-
-        plot_data_path = output_dir / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}_plot_data.npz"
-        np.savez_compressed(plot_data_path, **plot_data)
-
-        png_path = output_dir / f"seobnrv5ehm_circular_memory_q{args.q:g}_omega{args.omega_start:g}.png"
-        _plot(plot_data, png_path)
-        print(f"Saved comparison plot: {png_path}")
-        print(f"Saved plot data: {plot_data_path}")
+        _plot(data, png_path, duration=args.plot_duration)
+    print(f"q = {args.q:g}, omega_start = {args.omega_start:g}, x_eff = {x_eff:.12e}")
     return 0
 
 

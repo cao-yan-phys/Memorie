@@ -71,63 +71,42 @@ def _with_negative_m(modes: dict[Mode, complex]) -> dict[Mode, complex]:
     return out
 
 
-def _filter_modes(modes: dict[Mode, complex], available_modes: set[Mode] | None) -> dict[Mode, complex]:
-    if available_modes is None:
-        return modes
-    return {mode: value for mode, value in modes.items() if mode in available_modes}
-
-
-def _lo_pn_moments(
-    q: float,
-    x: float,
-    phase: float,
-    available_modes: set[Mode] | None = None,
-) -> tuple[dict[Mode, complex], dict[Mode, complex]]:
-
-    nu = symmetric_mass_ratio(q)
-    dm = delta_mass_fraction(q)
-    x = float(x)
-    phase = float(phase)
-    U = {
-        (2, 2): -8.0 * np.sqrt(2.0 * np.pi / 5.0) * nu * x * np.exp(-2j * phase),
-        (2, 0): (4.0 / 7.0) * np.sqrt(5.0 * np.pi / 3.0) * nu * x,
-        (3, 1): -(2j / 3.0) * np.sqrt(np.pi / 35.0) * dm * nu * x**1.5 * np.exp(-1j * phase),
-        (3, 3): 6j * np.sqrt(3.0 * np.pi / 7.0) * dm * nu * x**1.5 * np.exp(-3j * phase),
-        (4, 0): np.sqrt(np.pi / 5.0) * nu * x / 63.0,
-    }
-    Udot = {
-        (2, 2): 16j * np.sqrt(2.0 * np.pi / 5.0) * nu * x**2.5 * np.exp(-2j * phase),
-        (2, 0): 0.0j,
-        (3, 1): -(2.0 / 3.0) * np.sqrt(np.pi / 35.0) * dm * nu * x**3 * np.exp(-1j * phase),
-        (3, 3): 18.0 * np.sqrt(3.0 * np.pi / 7.0) * dm * nu * x**3 * np.exp(-3j * phase),
-        (4, 0): 0.0j,
-    }
-    return (
-        _filter_modes(_with_negative_m(U), available_modes),
-        _filter_modes(_with_negative_m(Udot), available_modes),
-    )
+_CM_LO_DOUBLED_POWERS = {
+    (2, 2): 7, (4, 2): 7, (6, 2): 7,
+    (3, 1): 8, (3, 3): 8, (5, 1): 8, (5, 3): 8, (5, 5): 8, (7, 1): 8, (7, 3): 8,
+}
 
 
 def cm_strain_lo_modes(
     q: float,
-    x: float,
-    phase: float,
+    x: float | np.ndarray,
+    phase: float | np.ndarray,
     available_modes: set[Mode] | None = None,
-) -> dict[Mode, complex]:
+) -> dict[Mode, complex | np.ndarray]:
 
-    U, dU = _lo_pn_moments(q, x, phase, available_modes=available_modes)
-    h = {mode: value / np.sqrt(2.0) for mode, value in U.items()}
-    hdot = {mode: value / np.sqrt(2.0) for mode, value in dU.items()}
-    targets = ((3, 1), (3, 3), (5, 1), (5, 3), (5, 5), (7, 1), (7, 3))
+    nu = symmetric_mass_ratio(q)
+    dm = delta_mass_fraction(q)
+    x = np.asarray(x, dtype=float)
+    phase = np.asarray(phase, dtype=float)
+    amplitudes = _with_negative_m({
+        (2, 0): k20_lo(q),
+        (2, 1): -(8j / 3.0) * sqrt(pi / 5.0) * dm * nu,
+        (2, 2): -8.0 * sqrt(pi / 5.0) * nu,
+        (3, 1): -(2j / 3.0) * sqrt(pi / 70.0) * dm * nu,
+        (3, 3): 6j * sqrt(3.0 * pi / 14.0) * dm * nu,
+        (4, 0): k40_lo(q),
+    })
+    inputs = [
+        (l, m, 2 if m == 0 else l + (l + m) % 2, amp)
+        for (l, m), amp in amplitudes.items()
+        if available_modes is None or (l, m) in available_modes
+    ]
     return {
         (L, M): sum(
-            gamma_cm(L, M, l1, m1, l2, m2)
-            * (
-                h1 * np.conjugate(hdot[(l2, m2)])
-                - hdot[(l1, m1)] * np.conjugate(h2)
-            )
-            for (l1, m1), h1 in h.items()
-            for (l2, m2), h2 in h.items()
-        )
-        for L, M in targets
+            1j * (m1 + m2) * gamma_cm(L, M, l1, m1, l2, m2) * a1 * np.conjugate(a2)
+            for l1, m1, p1, a1 in inputs
+            for l2, m2, p2, a2 in inputs
+            if m1 - m2 == M and p1 + p2 + 3 == power and m1 + m2 != 0
+        ) * x**(power / 2) * np.exp(-1j * M * phase)
+        for (L, M), power in _CM_LO_DOUBLED_POWERS.items()
     }

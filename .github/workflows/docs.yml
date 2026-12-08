@@ -8,6 +8,7 @@ on:
       - docs/**
       - examples/output/fastemriwaveforms_arxiv_2407_19017_h20_comparison_q100000_chi0.png
       - examples/output/fastemriwaveforms_emri_h20_h30_q100000_p0_100_chi0p8.png
+      - examples/output/schwarzschild_scattering_l2m0.png
       - examples/output/seobnrv5ehm_circular_memory_q2_omega0.00183712.png
       - examples/output/seobnrv5ehm_nrhybsur3dq8_cce_h20_h30_q2_x0.015.png
       - examples/output/seobnrv5phm_sxs_bbh_extcce_0008_h20_h30_q1.png
